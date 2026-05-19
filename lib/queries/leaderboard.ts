@@ -1,66 +1,68 @@
-import { and, desc, eq, max } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import {
   categories,
   keywords,
+  refreshRunTier,
   trendPoints,
-  type tierEnum,
 } from "@/lib/db/schema";
 
-type Tier = (typeof tierEnum.enumValues)[number];
+export type LeaderboardTier = (typeof refreshRunTier.enumValues)[number];
 
 export type LeaderboardRow = {
   keywordId: string;
   label: string;
+  categoryId: string | null;
   categoryLabel: string | null;
   normalizedValue: number | null;
 };
 
-export type LeaderboardParams = {
-  tier: Tier;
-  region: string;
-};
-
-export async function leaderboard({
-  tier,
-  region,
-}: LeaderboardParams): Promise<LeaderboardRow[]> {
-  const latestBucket = db
+export async function leaderboard(
+  tier: LeaderboardTier,
+  regionCode: string,
+  categoryId: string | null = null,
+): Promise<LeaderboardRow[]> {
+  const latestBuckets = db
     .select({
       keywordId: trendPoints.keywordId,
-      bucketTs: max(trendPoints.bucketTs).as("bucket_ts"),
+      maxBucket: sql<Date>`max(${trendPoints.bucketTs})`.as("max_bucket"),
     })
     .from(trendPoints)
     .where(
-      and(eq(trendPoints.tier, tier), eq(trendPoints.regionCode, region)),
+      and(eq(trendPoints.tier, tier), eq(trendPoints.regionCode, regionCode)),
     )
     .groupBy(trendPoints.keywordId)
-    .as("latest");
+    .as("latest_buckets");
 
-  const rows = await db
+  return db
     .select({
       keywordId: keywords.id,
       label: keywords.label,
+      categoryId: keywords.categoryId,
       categoryLabel: categories.label,
       normalizedValue: trendPoints.normalizedValue,
     })
-    .from(keywords)
-    .innerJoin(latestBucket, eq(latestBucket.keywordId, keywords.id))
+    .from(trendPoints)
     .innerJoin(
-      trendPoints,
+      latestBuckets,
       and(
-        eq(trendPoints.keywordId, latestBucket.keywordId),
-        eq(trendPoints.bucketTs, latestBucket.bucketTs),
-        eq(trendPoints.tier, tier),
-        eq(trendPoints.regionCode, region),
+        eq(latestBuckets.keywordId, trendPoints.keywordId),
+        eq(latestBuckets.maxBucket, trendPoints.bucketTs),
       ),
     )
+    .innerJoin(keywords, eq(keywords.id, trendPoints.keywordId))
     .leftJoin(categories, eq(categories.id, keywords.categoryId))
     .where(
-      and(eq(keywords.isAnchor, false), eq(keywords.status, "tracked")),
+      and(
+        eq(trendPoints.tier, tier),
+        eq(trendPoints.regionCode, regionCode),
+        eq(keywords.isAnchor, false),
+        categoryId === null ? undefined : eq(keywords.categoryId, categoryId),
+      ),
     )
-    .orderBy(desc(trendPoints.normalizedValue));
-
-  return rows;
+    .orderBy(
+      sql`${trendPoints.normalizedValue} desc nulls last`,
+      desc(keywords.id),
+    );
 }

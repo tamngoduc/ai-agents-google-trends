@@ -8,9 +8,21 @@ export type SerpApiTimeseriesParams = {
   tz: number;
 };
 
+export type SerpApiRelatedQueriesParams = {
+  query: string;
+  geo: string;
+  date: string;
+  tz: number;
+};
+
 export type SerpApiBucket = {
   timestamp: number;
   values: { query: string; extractedValue: number }[];
+};
+
+export type SerpApiRisingQuery = {
+  query: string;
+  extractedValue: number;
 };
 
 export type SerpApiTimeseriesSuccess = {
@@ -31,12 +43,32 @@ export type SerpApiTimeseriesResult =
   | SerpApiTimeseriesSuccess
   | SerpApiTimeseriesFailure;
 
+export type SerpApiRelatedQueriesSuccess = {
+  ok: true;
+  httpStatus: number;
+  rawJson: unknown;
+  rising: SerpApiRisingQuery[];
+};
+
+export type SerpApiRelatedQueriesFailure = {
+  ok: false;
+  httpStatus: number;
+  rawJson: unknown;
+  error: string;
+};
+
+export type SerpApiRelatedQueriesResult =
+  | SerpApiRelatedQueriesSuccess
+  | SerpApiRelatedQueriesFailure;
+
+type RawTimelineValue = {
+  query?: string;
+  extracted_value?: number;
+};
+
 type RawTimelineEntry = {
   timestamp?: string;
-  values?: {
-    query?: string;
-    extracted_value?: number;
-  }[];
+  values?: RawTimelineValue[];
 };
 
 type RawTimeseriesResponse = {
@@ -45,11 +77,22 @@ type RawTimeseriesResponse = {
   };
 };
 
+type RawRisingEntry = {
+  query?: string;
+  extracted_value?: number;
+};
+
+type RawRelatedQueriesResponse = {
+  related_queries?: {
+    rising?: RawRisingEntry[];
+  };
+};
+
 function readApiKey(): string {
   const key = process.env.SERPAPI_API_KEY;
   if (!key) {
     throw new Error(
-      "SERPAPI_API_KEY is not set. Configure it in Doppler before triggering a refresh.",
+      "SERPAPI_API_KEY is not set. Add it to .env before triggering a refresh.",
     );
   }
   return key;
@@ -67,6 +110,21 @@ function buildUrl(params: SerpApiTimeseriesParams, apiKey: string): string {
   return url.toString();
 }
 
+function buildRelatedQueriesUrl(
+  params: SerpApiRelatedQueriesParams,
+  apiKey: string,
+): string {
+  const url = new URL(SERPAPI_ENDPOINT);
+  url.searchParams.set("engine", "google_trends");
+  url.searchParams.set("data_type", "RELATED_QUERIES");
+  url.searchParams.set("q", params.query);
+  url.searchParams.set("geo", params.geo);
+  url.searchParams.set("date", params.date);
+  url.searchParams.set("tz", String(params.tz));
+  url.searchParams.set("api_key", apiKey);
+  return url.toString();
+}
+
 async function readJsonBody(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) return null;
@@ -75,6 +133,18 @@ async function readJsonBody(response: Response): Promise<unknown> {
   } catch {
     return { raw_text: text };
   }
+}
+
+function parseRising(rawJson: unknown): SerpApiRisingQuery[] {
+  const root = rawJson as RawRelatedQueriesResponse | null;
+  const rising = root?.related_queries?.rising ?? [];
+  const out: SerpApiRisingQuery[] = [];
+  for (const entry of rising) {
+    if (typeof entry?.query !== "string") continue;
+    if (typeof entry?.extracted_value !== "number") continue;
+    out.push({ query: entry.query, extractedValue: entry.extracted_value });
+  }
+  return out;
 }
 
 function parseBuckets(rawJson: unknown): SerpApiBucket[] {
@@ -90,7 +160,8 @@ function parseBuckets(rawJson: unknown): SerpApiBucket[] {
     const parsedValues = values
       .filter(
         (v): v is { query: string; extracted_value: number } =>
-          typeof v?.query === "string" && typeof v?.extracted_value === "number",
+          typeof v?.query === "string" &&
+          typeof v?.extracted_value === "number",
       )
       .map((v) => ({ query: v.query, extractedValue: v.extracted_value }));
     buckets.push({ timestamp, values: parsedValues });
@@ -143,4 +214,40 @@ export async function fetchTimeseries(
   }
   await sleep(RETRY_BACKOFF_MS);
   return attemptOnce(params, apiKey);
+}
+
+async function attemptRelatedQueriesOnce(
+  params: SerpApiRelatedQueriesParams,
+  apiKey: string,
+): Promise<SerpApiRelatedQueriesResult> {
+  const response = await fetch(buildRelatedQueriesUrl(params, apiKey), {
+    cache: "no-store",
+  });
+  const rawJson = await readJsonBody(response);
+  if (!response.ok) {
+    return {
+      ok: false,
+      httpStatus: response.status,
+      rawJson,
+      error: `SerpApi returned HTTP ${response.status}`,
+    };
+  }
+  return {
+    ok: true,
+    httpStatus: response.status,
+    rawJson,
+    rising: parseRising(rawJson),
+  };
+}
+
+export async function fetchRelatedQueries(
+  params: SerpApiRelatedQueriesParams,
+): Promise<SerpApiRelatedQueriesResult> {
+  const apiKey = readApiKey();
+  const first = await attemptRelatedQueriesOnce(params, apiKey);
+  if (first.ok || !isRetryable(first.httpStatus)) {
+    return first;
+  }
+  await sleep(RETRY_BACKOFF_MS);
+  return attemptRelatedQueriesOnce(params, apiKey);
 }

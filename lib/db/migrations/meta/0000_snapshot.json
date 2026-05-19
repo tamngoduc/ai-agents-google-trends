@@ -1,5 +1,5 @@
 {
-  "id": "afee0dd3-812d-4ec1-847c-f4d2cc603215",
+  "id": "f11cd6b0-e46a-48a2-80a8-1f3b87cf7401",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -24,8 +24,7 @@
           "name": "display_order",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": true
         }
       },
       "indexes": {},
@@ -141,7 +140,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -223,8 +222,8 @@
         }
       },
       "indexes": {
-        "keywords_single_anchor_idx": {
-          "name": "keywords_single_anchor_idx",
+        "keywords_only_one_anchor_idx": {
+          "name": "keywords_only_one_anchor_idx",
           "columns": [
             {
               "expression": "((1))",
@@ -251,7 +250,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
@@ -288,7 +287,7 @@
         },
         "tier": {
           "name": "tier",
-          "type": "tier",
+          "type": "refresh_run_tier",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
@@ -322,7 +321,7 @@
           "name": "response_json",
           "type": "jsonb",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "http_status": {
           "name": "http_status",
@@ -386,7 +385,7 @@
         },
         "tier": {
           "name": "tier",
-          "type": "tier",
+          "type": "refresh_run_tier",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
@@ -409,8 +408,7 @@
           "type": "refresh_run_status",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": true,
-          "default": "'running'"
+          "notNull": true
         },
         "calls_made": {
           "name": "calls_made",
@@ -448,8 +446,7 @@
           "name": "serpapi_geo",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "''"
+          "notNull": true
         },
         "label": {
           "name": "label",
@@ -461,8 +458,7 @@
           "name": "display_order",
           "type": "integer",
           "primaryKey": false,
-          "notNull": true,
-          "default": 0
+          "notNull": true
         },
         "enabled": {
           "name": "enabled",
@@ -504,7 +500,7 @@
         },
         "tier": {
           "name": "tier",
-          "type": "tier",
+          "type": "refresh_run_tier",
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
@@ -541,8 +537,8 @@
         }
       },
       "indexes": {
-        "trend_points_unique_idx": {
-          "name": "trend_points_unique_idx",
+        "trend_points_unique_bucket_idx": {
+          "name": "trend_points_unique_bucket_idx",
           "columns": [
             {
               "expression": "keyword_id",
@@ -640,7 +636,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "no action",
           "onUpdate": "no action"
         },
         "trend_points_region_code_regions_code_fk": {
@@ -723,8 +719,8 @@
         "quota_blocked"
       ]
     },
-    "public.tier": {
-      "name": "tier",
+    "public.refresh_run_tier": {
+      "name": "refresh_run_tier",
       "schema": "public",
       "values": [
         "recent",

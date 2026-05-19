@@ -1,6 +1,6 @@
-import type { tierEnum } from "@/lib/db/schema";
+import type { refreshRunTier } from "@/lib/db/schema";
 
-type Tier = (typeof tierEnum.enumValues)[number];
+type Tier = (typeof refreshRunTier.enumValues)[number];
 
 const MAX_QUERIES_PER_BATCH = 5;
 const MAX_REAL_KEYWORDS_PER_BATCH = MAX_QUERIES_PER_BATCH - 1;

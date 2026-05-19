@@ -1,9 +1,9 @@
+import type { refreshRunTier, trendPoints } from "@/lib/db/schema";
 import type { SerpApiBucket } from "@/lib/serpapi/client";
-import type { tierEnum, trendPoints } from "@/lib/db/schema";
 
 import type { Batch } from "./batch-planner";
 
-type Tier = (typeof tierEnum.enumValues)[number];
+type Tier = (typeof refreshRunTier.enumValues)[number];
 
 export type TrendPointInsert = Omit<typeof trendPoints.$inferInsert, "id">;
 
@@ -13,9 +13,7 @@ export type PersistContext = {
   regionCode: string;
 };
 
-function indexByQuery(
-  bucket: SerpApiBucket,
-): Map<string, number> {
+function indexByQuery(bucket: SerpApiBucket): Map<string, number> {
   const map = new Map<string, number>();
   for (const value of bucket.values) {
     map.set(value.query, value.extractedValue);
